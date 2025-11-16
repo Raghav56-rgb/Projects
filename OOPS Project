@@ -1,0 +1,357 @@
+#include <iostream>
+#include <fstream>
+#include <string>
+
+using namespace std;
+
+template<typename T>
+void swapValues(T &a, T &b) {
+    T tmp = a;
+    a = b;
+    b = tmp;
+}
+
+class Person {
+protected:
+    string name;
+    int age;
+public:
+    Person(const string &n = "Unknown", int a = 0) : name(n), age(a) {}
+    virtual ~Person() {}
+    virtual void display() const {
+        cout << "Name: " << name << ", Age: " << age << "\n";
+    }
+};
+
+class Member : public Person {
+private:
+    int memberID;
+    static int nextID; 
+public:
+    Member(const string &n = "Unknown", int a = 0) : Person(n,a) {
+        this->memberID = ++nextID; 
+    }
+    void display() const override {
+        cout << "Member ID: " << memberID << ", ";
+        Person::display();
+    }
+    int getID() const { return memberID; }
+    
+    const string& getName() const { return name; }
+    
+    static int getNextID() { return nextID; }
+};
+int Member::nextID = 0;
+
+class Book {
+private:
+    const int bookID; 
+    string title;
+    string author;
+    int copies;
+public:
+    static int totalBooks; 
+
+    Book(int id, const string &t, const string &a, int c = 1)
+    : bookID(id), title(t), author(a), copies(c) {
+        ++totalBooks;
+    }
+
+    Book(const Book &other) : bookID(other.bookID), title(other.title), author(other.author), copies(other.copies) {
+        ++totalBooks;
+    }
+
+    ~Book() {
+        --totalBooks;
+    }
+
+    inline int getID() const { return bookID; }
+    inline const string& getTitle() const { return title; }
+    inline const string& getAuthor() const { return author; }
+    inline int getCopies() const { return copies; }
+
+    void setCopies(int c) { this->copies = c; }
+
+    void printShort() const {
+        cout << "[" << bookID << "] " << title << " by " << author << " (" << copies << " copies)\n";
+    }
+
+    bool operator==(const Book &other) const {
+        return this->bookID == other.bookID;
+    }
+
+    friend ostream& operator<<(ostream &os, const Book &b);
+    friend void showBookDetails(const Book &b);
+};
+
+int Book::totalBooks = 0;
+
+ostream& operator<<(ostream &os, const Book &b) {
+    os << "Book ID: " << b.bookID << "\n";
+    os << "Title: " << b.title << "\n";
+    os << "Author: " << b.author << "\n";
+    os << "Copies: " << b.copies << "\n";
+    return os;
+}
+
+void showBookDetails(const Book &b) {
+    cout << "(Friend) ";
+    b.printShort();
+}
+
+class Library {
+private:
+    Book **books;     
+    int bookCount;
+    int capacity;
+
+    Member **members; 
+    int memberCount;
+    int memberCap;
+
+    int nextBookID;
+
+    const string storageFile = "library_data.txt"; 
+
+    void resizeBooks(int newCap) {
+        Book **tmp = new Book*[newCap];
+        for (int i=0;i<bookCount;++i) tmp[i] = books[i];
+        for (int i=bookCount;i<newCap;++i) tmp[i] = nullptr;
+        delete [] books;
+        books = tmp;
+        capacity = newCap;
+    }
+
+    void resizeMembers(int newCap) {
+        Member **tmp = new Member*[newCap];
+        for (int i=0;i<memberCount;++i) tmp[i] = members[i];
+        for (int i=memberCount;i<newCap;++i) tmp[i] = nullptr;
+        delete [] members;
+        members = tmp;
+        memberCap = newCap;
+    }
+
+public:
+    Library(int cap = 10, int mcap = 10) : bookCount(0), capacity(cap), memberCount(0), memberCap(mcap), nextBookID(1000) {
+        books = new Book*[capacity];
+        for (int i=0;i<capacity;++i) books[i] = nullptr;
+        members = new Member*[memberCap];
+        for (int i=0;i<memberCap;++i) members[i] = nullptr;
+    }
+
+    ~Library() {
+        for (int i=0;i<bookCount;++i) delete books[i];
+        delete [] books;
+        for (int i=0;i<memberCount;++i) delete members[i];
+        delete [] members;
+    }
+
+    void addBook(const string &title, const string &author, int copies = 1) {
+        if (bookCount == capacity) resizeBooks(capacity * 2);
+        int id = nextBookID++;
+        books[bookCount++] = new Book(id, title, author, copies);
+        cout << "Added book with ID " << id << "\n";
+    }
+
+    void addBook(const Book &b) {
+        if (bookCount == capacity) resizeBooks(capacity * 2);
+        books[bookCount++] = new Book(b);
+    }
+
+    Book* searchBook(int id) const {
+        for (int i=0;i<bookCount;++i) if (books[i] && books[i]->getID() == id) return books[i];
+        return nullptr;
+    }
+    
+    Book* searchBook(const string &title) const {
+        for (int i=0;i<bookCount;++i) if (books[i] && books[i]->getTitle() == title) return books[i];
+        return nullptr;
+    }
+
+    void listBooks() const {
+        cout << "--- Books (" << bookCount << ") ---\n";
+        for (int i=0;i<bookCount;++i) if (books[i]) books[i]->printShort();
+        cout << "Total Book objects alive: " << Book::totalBooks << "\n";
+    }
+
+    void addMember(const string &name, int age) {
+        if (memberCount == memberCap) resizeMembers(memberCap * 2);
+        members[memberCount++] = new Member(name, age);
+        cout << "Added member: "; members[memberCount-1]->display();
+    }
+
+    void listMembers() const {
+        cout << "--- Members (" << memberCount << ") ---\n";
+        for (int i=0;i<memberCount;++i) if (members[i]) members[i]->display();
+    }
+
+    bool issueBook(int bookID, int memberID) {
+        Book *b = searchBook(bookID);
+        if (!b) { cout << "Book not found.\n"; return false; }
+        if (b->getCopies() <= 0) { cout << "No copies available.\n"; return false; }
+        // find member
+        Member *m = nullptr;
+        for (int i=0;i<memberCount;++i) if (members[i] && members[i]->getID() == memberID) { m = members[i]; break; }
+        if (!m) { cout << "Member not found.\n"; return false; }
+        b->setCopies(b->getCopies() - 1);
+        cout << "Issued book [" << b->getID() << "] to member " << memberID << "\n";
+        return true;
+    }
+    bool returnBook(int bookID) {
+        Book *b = searchBook(bookID);
+        if (!b) { cout << "Book not found.\n"; return false; }
+        b->setCopies(b->getCopies() + 1);
+        cout << "Returned book [" << bookID << "]\n";
+        return true;
+    }
+
+    bool saveLibrary() const {
+        ofstream ofs(storageFile);
+        if (!ofs) { cout << "Failed to open file for writing.\n"; return false; }
+
+        ofs << nextBookID << " " << bookCount << " " << memberCount << "\n";
+        for (int i=0;i<bookCount;++i) {
+            Book *b = books[i];
+            ofs << b->getID() << "\n" << b->getTitle() << "\n" << b->getAuthor() << "\n" << b->getCopies() << "\n";
+        }
+        for (int i=0;i<memberCount;++i) {
+            Member *m = members[i];
+            ofs << m->getID() << "\n" << m->getName() << "\n" << "#" << "\n"; 
+        }
+        ofs.close();
+        cout << "Saved to " << storageFile << "\n";
+        return true;
+    }
+
+    bool loadLibrary() {
+        ifstream ifs(storageFile);
+        if (!ifs) { cout << "No saved data found.\n"; return false; }
+
+        for (int i=0;i<bookCount;++i) delete books[i]; bookCount = 0;
+        for (int i=0;i<memberCount;++i) delete members[i]; memberCount = 0;
+
+        ifs >> nextBookID >> bookCount >> memberCount;
+        string dummy; getline(ifs, dummy); 
+       
+        while (capacity < bookCount) resizeBooks(capacity*2);
+        for (int i=0;i<bookCount;++i) {
+            int id; string title, author; int copies;
+            ifs >> id; getline(ifs, dummy); 
+            getline(ifs, title);
+            getline(ifs, author);
+            ifs >> copies; getline(ifs, dummy);
+            books[i] = new Book(id, title, author, copies);
+        }
+        while (memberCap < memberCount) resizeMembers(memberCap * 2);
+        for (int i=0;i<memberCount;++i) {
+            int id; string name; string sep;
+            ifs >> id; getline(ifs, sep);
+            getline(ifs, name);
+
+            members[i] = new Member(name, 0);
+        }
+        cout << "Loaded data from " << storageFile << "\n";
+        return true;
+    }
+
+    void findAndPrintByBookObject(const Book &qb) const {
+        for (int i=0;i<bookCount;++i) if (*(books[i]) == qb) {
+            cout << *books[i];
+            return;
+        }
+        cout << "Not found.\n";
+    }
+};
+
+int mainMenu() {
+    cout << "\n=== Library Management System ===\n";
+    cout << "1. Add Book\n";
+    cout << "2. List Books\n";
+    cout << "3. Add Member\n";
+    cout << "4. List Members\n";
+    cout << "5. Issue Book\n";
+    cout << "6. Return Book\n";
+    cout << "7. Save Library to file\n";
+    cout << "8. Load Library from file\n";
+    cout << "9. Find Book by ID\n";
+    cout << "10. Demo template swap\n";
+    cout << "0. Exit\n";
+    cout << "Choose option: ";
+    int opt; cin >> opt; cin.ignore(numeric_limits<streamsize>::max(), '\n');
+    return opt;
+}
+
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+
+    Library lib;
+
+    bool running = true;
+    while (running) {
+        int opt = mainMenu();
+        switch(opt) {
+            case 1: {
+                string title, author; int copies;
+                cout << "Enter title: "; getline(cin, title);
+                cout << "Enter author: "; getline(cin, author);
+                cout << "No. of copies: "; cin >> copies; cin.ignore();
+                lib.addBook(title, author, copies);
+                break;
+            }
+            case 2:
+                lib.listBooks();
+                break;
+            case 3: {
+                string name; int age;
+                cout << "Member name: "; getline(cin, name);
+                cout << "Age: "; cin >> age; cin.ignore();
+                lib.addMember(name, age);
+                break;
+            }
+            case 4:
+                lib.listMembers();
+                break;
+            case 5: {
+                int bid, mid; cout << "Book ID: "; cin >> bid; cout << " Member ID: "; cin >> mid; cin.ignore();
+                lib.issueBook(bid, mid);
+                break;
+            }
+            case 6: {
+                int bid; cout << "Book ID to return: "; cin >> bid; cin.ignore();
+                lib.returnBook(bid);
+                break;
+            }
+            case 7:
+                lib.saveLibrary();
+                break;
+            case 8:
+                lib.loadLibrary();
+                break;
+            case 9: {
+                int bid; cout << "Book ID: "; cin >> bid; cin.ignore();
+                Book *b = lib.searchBook(bid);
+                if (b) cout << *b; else cout << "Not found.\n";
+                break;
+            }
+            case 10: {
+                int a = 10, b = 20;
+                cout << "Before swap: a=" << a << " b=" << b << "\n";
+                swapValues(a,b);
+                cout << "After swap: a=" << a << " b=" << b << "\n";
+                string s1 = "hello", s2 = "world";
+                cout << "Before swap: s1=" << s1 << " s2=" << s2 << "\n";
+                swapValues(s1,s2);
+                cout << "After swap: s1=" << s1 << " s2=" << s2 << "\n";
+                break;
+            }
+            case 0:
+                running = false; break;
+            default:
+                cout << "Invalid option\n";
+        }
+    }
+
+    cout << "Exiting...\n";
+    return 0;
+}
